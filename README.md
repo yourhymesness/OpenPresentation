@@ -160,7 +160,9 @@ visible. Like the in-app master meter, it estimates the post-fader mix from
 active decoded players; it is not a hardware audio-loopback or sample-accurate
 final output meter. A short 450 ms peak window prevents intermittent empty
 PCM accumulator reads from flashing the external meter to zero. The companion
-requests this data from `GET /v1/meter`.
+requests this data from `GET /v1/meter`. Its LED thresholds are calibrated so
+yellow begins at about -9 dBFS and red only at -0.5 dBFS, avoiding the
+previous misleading red zone around -8 dBFS.
 The numeric Slide Slot, Slide Page, and Take Preview actions have been removed
 from the plugin catalog. Existing keys configured with those older actions
 should be replaced with the dropdown-based Slide action. This iteration

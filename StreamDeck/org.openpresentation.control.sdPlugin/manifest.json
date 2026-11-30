@@ -3,7 +3,7 @@
   "Name": "OpenPresentation",
   "Description": "Local show control for OpenPresentation",
   "Author": "HiTech Productions",
-  "Version": "0.4.1.0",
+  "Version": "0.4.2.0",
   "UUID": "org.openpresentation.control",
   "SDKVersion": 2,
   "CodePath": "plugin.js",

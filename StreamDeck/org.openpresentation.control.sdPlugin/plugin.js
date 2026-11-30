@@ -81,7 +81,8 @@ if (!port || !uuid || !registration) {
       for (let row = 0; row < 15; row += 1) {
         const y = 104 - row * 6.3;
         const active = row < count;
-        const color = row >= 13 ? "#f43f5e" : row >= 10 ? "#facc15" : "#33df7a";
+        // Red begins only at -0.5 dBFS; yellow starts at -9 dBFS.
+        const color = row >= 14 ? "#f43f5e" : row >= 10 ? "#facc15" : "#33df7a";
         shapes += `<rect x="${x}" y="${y.toFixed(1)}" width="27" height="4.5" rx="1" fill="${active ? color : "#203a42"}"/>`;
         if (peak > 0 && row === peakRow) shapes += `<rect x="${x}" y="${(y - 1).toFixed(1)}" width="27" height="1.5" fill="#ffffff"/>`;
       }
@@ -170,6 +171,15 @@ if (!port || !uuid || !registration) {
   }
 
   let meterPolling = false;
+  // Explicit dBFS LED thresholds. A linear -60..0 scale lit red around -8 dB,
+  // which looked like clipping even during healthy program audio.
+  const ledThresholdsDB = [-54, -48, -42, -36, -30, -26, -22, -18,
+                           -15, -12, -9, -6, -4, -2, -0.5];
+  function meterLEDLevel(amplitude) {
+    if (!(amplitude > 0)) return 0;
+    const db = 20 * Math.log10(amplitude);
+    return ledThresholdsDB.filter((threshold) => db >= threshold).length / 15;
+  }
   async function updateMeters() {
     if (meterPolling) return;
     const contexts = [...visible].filter(([, item]) => item.action.endsWith(".meter"));
@@ -180,8 +190,8 @@ if (!port || !uuid || !registration) {
     for (const [context] of contexts) {
       const previousLevel = shownLevels.get(context) || {left:0,right:0};
       const follow = (previous, incoming) => Math.max(incoming, previous - 0.045);
-      const left = meter ? follow(previousLevel.left, meter.left || 0) : 0;
-      const right = meter ? follow(previousLevel.right, meter.right || 0) : 0;
+      const left = meter ? follow(previousLevel.left, meterLEDLevel(meter.peakLeft)) : 0;
+      const right = meter ? follow(previousLevel.right, meterLEDLevel(meter.peakRight)) : 0;
       shownLevels.set(context, {left,right});
       const previous = heldPeaks.get(context) || {left:0,right:0};
       const peak = {left:Math.max(left, previous.left - 0.012),
