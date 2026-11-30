@@ -562,12 +562,13 @@ enum LiveAppearance: String, CaseIterable, Identifiable {
 /// accepts LAN traffic, and every request requires a per-install bearer token.
 /// Keeping the HTTP surface tiny also makes it reusable by a future web UI.
 @MainActor
-final class LocalShowControlServer {
+final class LocalShowControlServer: ObservableObject {
     static let enabledKey = "localShowControlEnabled"
     static let port: UInt16 = 47392
 
     private let show: ShowController
     private var listener: NWListener?
+    @Published private(set) var connectionState = "Disabled"
     let token: String
 
     init(show: ShowController) {
@@ -585,28 +586,40 @@ final class LocalShowControlServer {
         guard UserDefaults.standard.bool(forKey: Self.enabledKey) else {
             listener?.cancel()
             listener = nil
+            connectionState = "Disabled"
             return
         }
         guard listener == nil else { return }
+        connectionState = "Starting…"
         do {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(
                 host: .ipv4(IPv4Address("127.0.0.1")!),
-                port: NWEndpoint.Port(rawValue: Self.port)!)
+                // NWListener supplies the fixed port below. Setting the same
+                // port here makes Network.framework reject the listener with
+                // POSIX EINVAL before it can accept Stream Deck connections.
+                port: .any)
             let server = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!)
             server.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor [weak self] in self?.accept(connection) }
             }
             server.stateUpdateHandler = { [weak self, weak server] state in
-                if case .failed = state {
-                    Task { @MainActor [weak self, weak server] in
-                        if self?.listener === server { self?.listener = nil }
+                Task { @MainActor [weak self, weak server] in
+                    guard let self, self.listener === server else { return }
+                    switch state {
+                    case .ready: self.connectionState = "Listening on this Mac"
+                    case .failed(let error):
+                        self.connectionState = "Failed: \(error.localizedDescription)"
+                        self.listener = nil
+                    case .cancelled: self.connectionState = "Disabled"
+                    default: break
                     }
                 }
             }
             listener = server
             server.start(queue: .main)
         } catch {
+            connectionState = "Failed: \(error.localizedDescription)"
             #if DEBUG
             print("[OpenPresentation Control] Could not bind localhost: \(error)")
             #endif
@@ -615,15 +628,35 @@ final class LocalShowControlServer {
 
     private func accept(_ connection: NWConnection) {
         connection.start(queue: .main)
+        // Never assume HTTP headers arrive in a single TCP read. An earlier
+        // implementation rejected a valid request when Network.framework
+        // delivered the request line and authorization header separately.
+        receiveRequest(on: connection, accumulated: Data())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { connection.cancel() }
+    }
+
+    private func receiveRequest(on connection: NWConnection, accumulated: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, error in
             Task { @MainActor [weak self] in
-                guard let self, error == nil, let data,
-                      let request = String(data: data, encoding: .utf8),
-                      request.contains("\r\n\r\n") else {
+                guard let self, error == nil else {
                     connection.cancel()
                     return
                 }
-                self.respond(to: request, connection: connection)
+                var received = accumulated
+                if let data { received.append(data) }
+                guard received.count <= 8192 else {
+                    self.send(["error": "Request too large"], code: 413, on: connection)
+                    return
+                }
+                if let headerEnd = received.range(of: Data("\r\n\r\n".utf8)) {
+                    guard let request = String(data: received[..<headerEnd.upperBound], encoding: .utf8) else {
+                        self.send(["error": "Bad request"], code: 400, on: connection)
+                        return
+                    }
+                    self.respond(to: request, connection: connection)
+                } else {
+                    self.receiveRequest(on: connection, accumulated: received)
+                }
             }
         }
     }
@@ -692,13 +725,18 @@ final class LocalShowControlServer {
 }
 
 private struct LocalControlSettingsView: View {
-    let control: LocalShowControlServer
+    @ObservedObject var control: LocalShowControlServer
     @AppStorage(LocalShowControlServer.enabledKey) private var enabled = false
 
     var body: some View {
         Form {
             Toggle("Enable local control (Stream Deck)", isOn: $enabled)
                 .onChange(of: enabled) { _, _ in control.refresh() }
+            HStack {
+                Text("Connection:")
+                Text(control.connectionState)
+                    .foregroundColor(control.connectionState == "Listening on this Mac" ? Color.green : Color.secondary)
+            }
             Text("Local-only: 127.0.0.1:\(LocalShowControlServer.port). Every request requires the access token. No LAN access is enabled.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
