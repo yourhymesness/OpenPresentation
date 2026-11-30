@@ -572,7 +572,14 @@ struct OperatorView: View {
                         Button {
                             endTextEditing()
                             OpenPresentationNativeMenus.shared.focusSlideLibrary()
-                            show.select(slide)
+                            // Selecting a slide can replace the editor/preview
+                            // hierarchy. Complete AppKit's current click hit-test
+                            // before publishing that replacement to SwiftUI.
+                            let slideID = slide.id
+                            DispatchQueue.main.async {
+                                guard let target = show.slides.first(where: { $0.id == slideID }) else { return }
+                                show.select(target)
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 SlideCanvas(slide: slide, canvasSize: show.canvasSize, showTransparencyCheckerboard: true)
@@ -1103,7 +1110,11 @@ struct OperatorView: View {
                         HStack(spacing: 12) {
                             Button {
                                 endTextEditing()
-                                show.takeLive(slide)
+                                let slideID = slide.id
+                                DispatchQueue.main.async {
+                                    guard let target = show.slides.first(where: { $0.id == slideID }) else { return }
+                                    show.takeLive(target)
+                                }
                             } label: {
                                 HStack(spacing: 12) {
                                     Text("\(index + 1)")
@@ -1161,7 +1172,11 @@ struct OperatorView: View {
             endTextEditing()
             // In Live mode, icon clicks are intentional TAKE actions.
             // The controller also guards against calls made in Blind mode.
-            show.takeLive(slide)
+            let slideID = slide.id
+            DispatchQueue.main.async {
+                guard let target = show.slides.first(where: { $0.id == slideID }) else { return }
+                show.takeLive(target)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 SlideCanvas(slide: slide, canvasSize: show.canvasSize, showTransparencyCheckerboard: true)
