@@ -684,7 +684,17 @@ final class LocalShowControlServer: ObservableObject {
                                                             "title": String($0.element.displayTitle.prefix(100)),
                                                             "id": $0.element.id.uuidString] },
                   "blackout": show.isBlackout,
-                  "cleared": show.isCleared], on: connection)
+                  "cleared": show.isCleared,
+                  "masterVolume": LiveAudioMix.shared.master,
+                  "masterMuted": LiveAudioMix.shared.masterMuted,
+                  "autoEnabled": show.autoAdvanceEnabled,
+                  "loopEnabled": show.loopAutoAdvance,
+                  "autoRemaining": show.autoAdvanceDeadline.map { max(0, $0.timeIntervalSinceNow) } ?? 0,
+                  "autoProgress": { () -> Double in
+                      guard let start = show.autoAdvanceStart,
+                            let end = show.autoAdvanceDeadline else { return 0 }
+                      return min(1, max(0, Date().timeIntervalSince(start) / max(0.001, end.timeIntervalSince(start))))
+                  }()], on: connection)
             return
         }
         if method == "POST" && path.hasPrefix("/v1/command/slide-id/") {
@@ -713,6 +723,15 @@ final class LocalShowControlServer: ObservableObject {
             case "take": show.goLive()
             case "blackout": show.toggleBlackout()
             case "clear": show.toggleClear()
+            case "volumeup": LiveAudioMix.shared.master = min(1, LiveAudioMix.shared.master + 0.05)
+            case "volumedown": LiveAudioMix.shared.master = max(0, LiveAudioMix.shared.master - 0.05)
+            case "mute": LiveAudioMix.shared.masterMuted.toggle()
+            case "auto":
+                show.autoAdvanceEnabled.toggle()
+                show.refreshAutoAdvance()
+            case "loop":
+                show.loopAutoAdvance.toggle()
+                if show.autoAdvanceEnabled && show.autoAdvanceDeadline == nil { show.refreshAutoAdvance() }
             case "live": show.mode = .live
             case "blind": show.mode = .blind
             default:
