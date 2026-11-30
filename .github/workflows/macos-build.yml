@@ -5,6 +5,26 @@ on:
   pull_request:
 
 jobs:
+  stream-deck-plugin:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Stream Deck packaging tool
+        run: npm install -g @elgato/cli
+      - name: Validate and package double-click installer
+        run: |
+          streamdeck pack StreamDeck/org.openpresentation.control.sdPlugin --output dist
+      - name: Publish Stream Deck installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresentation-StreamDeck-Installer
+          path: dist/*.streamDeckPlugin
+          if-no-files-found: error
+
   build:
     runs-on: macos-latest
     timeout-minutes: 20
