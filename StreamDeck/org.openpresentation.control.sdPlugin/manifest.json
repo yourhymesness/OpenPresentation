@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "OpenPresentation",
+  "Description": "Local show control for OpenPresentation",
+  "Author": "HiTech Productions",
+  "Version": "0.1.0.0",
+  "UUID": "org.openpresentation.control",
+  "SDKVersion": 2,
+  "CodePath": "plugin.js",
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "mac", "MinimumVersion": "14" }],
+  "Icon": "icons/plugin",
+  "CategoryIcon": "icons/category",
+  "Category": "OpenPresentation",
+  "Actions": [
+    { "UUID": "org.openpresentation.control.next", "Name": "Program Next", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.previous", "Name": "Program Previous", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.take", "Name": "Take Preview", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.blackout", "Name": "Blackout", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.clear", "Name": "Clear", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.status", "Name": "Program Status", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] }
+  ]
+}

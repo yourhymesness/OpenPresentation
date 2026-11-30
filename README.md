@@ -126,6 +126,29 @@ There are currently **no distributed signed/notarized app binaries**. Build the 
 
 ## Stream Deck quick start (Hotkey actions)
 
+### Native Stream Deck companion (experimental)
+
+The source now includes `StreamDeck/org.openpresentation.control.sdPlugin`, a
+macOS Stream Deck SDK v2 companion. It controls OpenPresentation **without
+keyboard focus** and shows Program slide number and blackout/clear state.
+
+1. Run OpenPresentation. In **Settings → Control**, enable local control.
+2. Install Elgato's CLI (`npm install -g @elgato/cli`) with Node.js 24+ and
+   Stream Deck 7.1+, then from the repository root run:
+   `streamdeck link StreamDeck/org.openpresentation.control.sdPlugin`
+3. Open the Stream Deck app and add OpenPresentation's Next, Previous, Take,
+   Blackout, Clear, or Program Status actions to your keys.
+
+The companion reads its token from the same Mac user's OpenPresentation
+preferences. The API listens **only on 127.0.0.1:47392**, is off by default,
+and requires the token for every request. Status uses `GET /v1/status` and
+commands use `POST /v1/command/{next|previous|take|blackout|clear|live|blind}`.
+Do not expose this port through tunnels, proxies, or port forwarding. The
+companion is an initial developer build; it is not yet a signed Marketplace
+plugin or qualified for show-critical control.
+
+### Keyboard-only alternative
+
 OpenPresentation supports a starter Stream Deck layout using Elgato's built-in
 **Hotkey** actions. No plugin or network connection is needed yet. OpenPresentation
 must be the **frontmost app** for these shortcuts to work; these are not global

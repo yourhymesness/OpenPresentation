@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import SwiftUI
 
 /// Stable owner for presentation state. The app scene and its macOS menus
@@ -11,10 +12,12 @@ private final class OpenPresentationSession {
     let output = OutputManager()
     let fileActions = ShowFileActions()
     let recovery: RecoveryCoordinator
+    let control: LocalShowControlServer
 
     init() {
         let recovery = RecoveryCoordinator(show: show)
         self.recovery = recovery
+        control = LocalShowControlServer(show: show)
         fileActions.onSuccessfulSave = { [weak recovery] in recovery?.didSave() }
         fileActions.onWillReplaceShow = { [weak recovery] in recovery?.willReplaceShow() }
     }
@@ -44,6 +47,7 @@ struct OpenPresentationApp: App {
                     DispatchQueue.main.async {
                         OpenPresentationNativeMenus.shared.installIfNeeded()
                         session.recovery.startIfNeeded()
+                        session.control.refresh()
                     }
                 }
                 .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
@@ -134,7 +138,7 @@ struct OpenPresentationApp: App {
         // A Settings scene automatically creates OpenPresentation > Settings…
         // (Command-,) in the macOS application menu.
         Settings {
-            AppSettingsView(output: session.output)
+            AppSettingsView(output: session.output, control: session.control)
         }
     }
 }
@@ -554,8 +558,153 @@ enum LiveAppearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// Opt-in, loopback-only show control for the Stream Deck companion. Never
+/// accepts LAN traffic, and every request requires a per-install bearer token.
+/// Keeping the HTTP surface tiny also makes it reusable by a future web UI.
+@MainActor
+final class LocalShowControlServer {
+    static let enabledKey = "localShowControlEnabled"
+    static let port: UInt16 = 47392
+
+    private let show: ShowController
+    private var listener: NWListener?
+    let token: String
+
+    init(show: ShowController) {
+        self.show = show
+        if let existing = UserDefaults.standard.string(forKey: "localShowControlToken"),
+           !existing.isEmpty {
+            token = existing
+        } else {
+            token = UUID().uuidString + UUID().uuidString
+            UserDefaults.standard.set(token, forKey: "localShowControlToken")
+        }
+    }
+
+    func refresh() {
+        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else {
+            listener?.cancel()
+            listener = nil
+            return
+        }
+        guard listener == nil else { return }
+        do {
+            let parameters = NWParameters.tcp
+            parameters.requiredLocalEndpoint = .hostPort(
+                host: .ipv4(IPv4Address("127.0.0.1")!),
+                port: NWEndpoint.Port(rawValue: Self.port)!)
+            let server = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!)
+            server.newConnectionHandler = { [weak self] connection in
+                Task { @MainActor [weak self] in self?.accept(connection) }
+            }
+            server.stateUpdateHandler = { [weak self, weak server] state in
+                if case .failed = state {
+                    Task { @MainActor [weak self, weak server] in
+                        if self?.listener === server { self?.listener = nil }
+                    }
+                }
+            }
+            listener = server
+            server.start(queue: .main)
+        } catch {
+            #if DEBUG
+            print("[OpenPresentation Control] Could not bind localhost: \(error)")
+            #endif
+        }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        connection.start(queue: .main)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, error in
+            Task { @MainActor [weak self] in
+                guard let self, error == nil, let data,
+                      let request = String(data: data, encoding: .utf8),
+                      request.contains("\r\n\r\n") else {
+                    connection.cancel()
+                    return
+                }
+                self.respond(to: request, connection: connection)
+            }
+        }
+    }
+
+    private func respond(to request: String, connection: NWConnection) {
+        let lines = request.components(separatedBy: "\r\n")
+        let parts = (lines.first ?? "").split(separator: " ")
+        let authorized = lines.contains { line in
+            line.lowercased().hasPrefix("authorization: bearer ") &&
+            String(line.dropFirst("authorization: bearer ".count)) == token
+        }
+        guard authorized else { send(["error": "Unauthorized"], code: 401, on: connection); return }
+        guard parts.count >= 2 else { send(["error": "Bad request"], code: 400, on: connection); return }
+        let method = String(parts[0]), path = String(parts[1])
+        if method == "GET" && path == "/v1/status" {
+            let live = show.slides.firstIndex(where: { $0.id == show.liveSlideID })
+            send(["mode": show.mode.rawValue,
+                  "slideCount": show.slides.count,
+                  "liveIndex": live.map { $0 + 1 } ?? 0,
+                  "liveTitle": show.liveSlide?.displayTitle ?? "",
+                  "blackout": show.isBlackout,
+                  "cleared": show.isCleared], on: connection)
+            return
+        }
+        if method == "POST" && path.hasPrefix("/v1/command/") {
+            let command = String(path.dropFirst("/v1/command/".count))
+            switch command {
+            case "next": show.advanceProgram(by: 1)
+            case "previous": show.advanceProgram(by: -1)
+            case "take": show.goLive()
+            case "blackout": show.toggleBlackout()
+            case "clear": show.toggleClear()
+            case "live": show.mode = .live
+            case "blind": show.mode = .blind
+            default:
+                send(["error": "Unknown command"], code: 404, on: connection)
+                return
+            }
+            send(["ok": true], on: connection)
+            return
+        }
+        send(["error": "Not found"], code: 404, on: connection)
+    }
+
+    private func send(_ result: [String: Any], code: Int = 200, on connection: NWConnection) {
+        let body = (try? JSONSerialization.data(withJSONObject: result)) ?? Data("{}".utf8)
+        let reason = code == 200 ? "OK" : "Error"
+        let header = "HTTP/1.1 \(code) \(reason)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(header.utf8) + body,
+                        completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+private struct LocalControlSettingsView: View {
+    let control: LocalShowControlServer
+    @AppStorage(LocalShowControlServer.enabledKey) private var enabled = false
+
+    var body: some View {
+        Form {
+            Toggle("Enable local control (Stream Deck)", isOn: $enabled)
+                .onChange(of: enabled) { _, _ in control.refresh() }
+            Text("Local-only: 127.0.0.1:\(LocalShowControlServer.port). Every request requires the access token. No LAN access is enabled.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                SecureField("Access token", text: .constant(control.token))
+                    .textFieldStyle(.roundedBorder)
+                Button("Copy Token") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(control.token, forType: .string)
+                }
+            }
+            Text("Treat this token like a password. A future web controller will use separately authorized connections.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(18)
+    }
+}
+
 private struct AppSettingsView: View {
     @ObservedObject var output: OutputManager
+    let control: LocalShowControlServer
 
     var body: some View {
         TabView {
@@ -565,6 +714,8 @@ private struct AppSettingsView: View {
                 .tabItem { Label("Output", systemImage: "display") }
             AudioSettingsView()
                 .tabItem { Label("Audio", systemImage: "speaker.wave.2") }
+            LocalControlSettingsView(control: control)
+                .tabItem { Label("Control", systemImage: "rectangle.connected.to.line.below") }
         }
         .padding(12)
         .frame(width: 510, height: 385)
