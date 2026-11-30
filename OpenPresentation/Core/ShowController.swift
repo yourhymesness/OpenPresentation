@@ -220,6 +220,24 @@ final class ShowController: ObservableObject {
         }
         return visibleSlides
     }
+
+    /// Read-only cue list exposed to the local Stream Deck controller. Blind
+    /// mode intentionally keeps the published Program order frozen.
+    var controlSlideList: [PresentationSlide] { programSequence }
+
+    func controlSelectSlide(number: Int) -> Bool {
+        let sequence = programSequence
+        guard number > 0 && number <= sequence.count else { return false }
+        let slide = sequence[number - 1]
+        if mode == .blind {
+            guard slides.contains(where: { $0.id == slide.id }) else { return false }
+            selectedSlideID = slide.id
+            statusMessage = "BLIND: Stream Deck selected slide \(number); Program unchanged."
+        } else {
+            takeLive(slide)
+        }
+        return true
+    }
     @Published private(set) var liveSlideID: UUID?
     @Published private(set) var liveSlideSnapshot: PresentationSlide?
     @Published private(set) var liveVideoSessions: [String: UUID] = [:]

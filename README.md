@@ -137,12 +137,24 @@ keyboard focus** and shows Program slide number and blackout/clear state.
    Stream Deck 7.1+, then from the repository root run:
    `streamdeck link StreamDeck/org.openpresentation.control.sdPlugin`
 3. Open the Stream Deck app and add OpenPresentation's Next, Previous, Take,
-   Blackout, Clear, or Program Status actions to your keys.
+   Blackout, Clear, Program Status, Slide Slot, and Slide Page actions to your keys.
+
+**Slide pages:** Add `Slide Slot 1`, `Slide Slot 2`, etc. in order, then
+`Previous Slide Page` and `Next Slide Page`. Slots show the current cue number
+and slide title. Green means on Program; amber means selected in Preview. In
+Blind mode a slot selects Preview without taking it; in Live mode it takes
+the slide. The plugin uses up to half the device's available keys for slide
+slots (16 on XL, 7 on 15-key models, 3 on Mini), leaving room for transport and
+emergency buttons. A slot beyond a device's page capacity remains empty.
+This first iteration uses slide titles and color status, not rendered slide
+thumbnails; thumbnail transfer and bundled default profiles are still planned.
 
 The companion reads its token from the same Mac user's OpenPresentation
 preferences. The API listens **only on 127.0.0.1:47392**, is off by default,
 and requires the token for every request. Status uses `GET /v1/status` and
-commands use `POST /v1/command/{next|previous|take|blackout|clear|live|blind}`.
+commands use `POST /v1/command/{next|previous|take|blackout|clear|live|blind}`
+or `POST /v1/command/slide/<number>`. The status response also includes the
+ordered slide titles and selected Preview index.
 Do not expose this port through tunnels, proxies, or port forwarding. The
 companion is an initial developer build; it is not yet a signed Marketplace
 plugin or qualified for show-critical control.

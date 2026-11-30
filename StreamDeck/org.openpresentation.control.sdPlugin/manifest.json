@@ -19,6 +19,24 @@
     { "UUID": "org.openpresentation.control.take", "Name": "Take Preview", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.blackout", "Name": "Blackout", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.clear", "Name": "Clear", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
-    { "UUID": "org.openpresentation.control.status", "Name": "Program Status", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] }
+    { "UUID": "org.openpresentation.control.status", "Name": "Program Status", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.pageprevious", "Name": "Previous Slide Page", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.pagenext", "Name": "Next Slide Page", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot1", "Name": "Slide Slot 1", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot2", "Name": "Slide Slot 2", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot3", "Name": "Slide Slot 3", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot4", "Name": "Slide Slot 4", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot5", "Name": "Slide Slot 5", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot6", "Name": "Slide Slot 6", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot7", "Name": "Slide Slot 7", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot8", "Name": "Slide Slot 8", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot9", "Name": "Slide Slot 9", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot10", "Name": "Slide Slot 10", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot11", "Name": "Slide Slot 11", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot12", "Name": "Slide Slot 12", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot13", "Name": "Slide Slot 13", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot14", "Name": "Slide Slot 14", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot15", "Name": "Slide Slot 15", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.slot16", "Name": "Slide Slot 16", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] }
   ]
 }

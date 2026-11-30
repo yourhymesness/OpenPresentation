@@ -639,13 +639,27 @@ final class LocalShowControlServer {
         guard parts.count >= 2 else { send(["error": "Bad request"], code: 400, on: connection); return }
         let method = String(parts[0]), path = String(parts[1])
         if method == "GET" && path == "/v1/status" {
-            let live = show.slides.firstIndex(where: { $0.id == show.liveSlideID })
+            let sequence = show.controlSlideList
+            let live = sequence.firstIndex(where: { $0.id == show.liveSlideID })
+            let selected = sequence.firstIndex(where: { $0.id == show.selectedSlideID })
             send(["mode": show.mode.rawValue,
-                  "slideCount": show.slides.count,
+                  "slideCount": sequence.count,
                   "liveIndex": live.map { $0 + 1 } ?? 0,
+                  "selectedIndex": selected.map { $0 + 1 } ?? 0,
                   "liveTitle": show.liveSlide?.displayTitle ?? "",
+                  "slides": sequence.enumerated().map { ["number": $0.offset + 1,
+                                                            "title": String($0.element.displayTitle.prefix(100))] },
                   "blackout": show.isBlackout,
                   "cleared": show.isCleared], on: connection)
+            return
+        }
+        if method == "POST" && path.hasPrefix("/v1/command/slide/") {
+            let raw = String(path.dropFirst("/v1/command/slide/".count))
+            guard let number = Int(raw), show.controlSelectSlide(number: number) else {
+                send(["error": "Invalid slide"], code: 400, on: connection)
+                return
+            }
+            send(["ok": true], on: connection)
             return
         }
         if method == "POST" && path.hasPrefix("/v1/command/") {
