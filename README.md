@@ -122,7 +122,12 @@ OpenPresentation is an evolving ProPresenter-style application with a separate *
 3. Choose the `OpenPresentation` scheme and **My Mac** destination, then press **⌘R**.
 4. Add a slide, switch to **Blind** to edit it, then use **Live** to operate the presentation. Select an audience output in application Settings.
 
-There are currently **no distributed signed/notarized app binaries**. Build the app from the Xcode source. An Apple Silicon Mac is the primary development target; other Mac hardware has not been qualified.
+There are currently **no distributed signed/notarized app binaries**. The macOS
+Build GitHub Actions workflow now publishes an unsigned
+`OpenPresentation-macOS-with-StreamDeck` artifact containing a ZIP of the
+compiled app, with the Stream Deck installer embedded inside its Resources.
+You can also build from Xcode source. An Apple Silicon Mac is the primary
+development target; other Mac hardware has not been qualified.
 
 ## Stream Deck quick start (Hotkey actions)
 
@@ -133,6 +138,9 @@ macOS Stream Deck SDK v2 companion. It controls OpenPresentation **without
 keyboard focus** and shows Program slide number and blackout/clear state.
 
 1. Run OpenPresentation. In **Settings → Control**, enable local control.
+   In the bundled GitHub Actions app build, click **Install Stream Deck Plugin**
+   in the same settings pane to open the included installer in Stream Deck.
+   Source-only Xcode builds without the packaged installer disable this button.
 2. Download the **OpenPresentation-StreamDeck-Installer** artifact from the
    latest successful macOS Build GitHub Actions run, unzip it, and double-click
    the `.streamDeckPlugin` file. For development, you can instead install

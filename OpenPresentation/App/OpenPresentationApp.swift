@@ -769,6 +769,11 @@ final class LocalShowControlServer: ObservableObject {
 private struct LocalControlSettingsView: View {
     @ObservedObject var control: LocalShowControlServer
     @AppStorage(LocalShowControlServer.enabledKey) private var enabled = false
+    @State private var installerError: String?
+
+    private var streamDeckInstaller: URL? {
+        Bundle.main.url(forResource: "OpenPresentation", withExtension: "streamDeckPlugin")
+    }
 
     var body: some View {
         Form {
@@ -782,6 +787,23 @@ private struct LocalControlSettingsView: View {
             Text("Local-only: 127.0.0.1:\(LocalShowControlServer.port). Every request requires the access token. No LAN access is enabled.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
+                Button {
+                    guard let installer = streamDeckInstaller else { return }
+                    guard NSWorkspace.shared.open(installer) else {
+                        installerError = "Could not open the Stream Deck installer. Ensure the Elgato Stream Deck app is installed."
+                        return
+                    }
+                } label: {
+                    Label("Install Stream Deck Plugin", systemImage: "square.and.arrow.down")
+                }
+                .disabled(streamDeckInstaller == nil)
+                Spacer()
+            }
+            Text(streamDeckInstaller == nil
+                 ? "This Xcode build does not contain an installer. Download the bundled macOS build from GitHub Actions."
+                 : "Opens the included Stream Deck plugin installer. Stream Deck will handle installation or updating.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
                 SecureField("Access token", text: .constant(control.token))
                     .textFieldStyle(.roundedBorder)
                 Button("Copy Token") {
@@ -793,6 +815,13 @@ private struct LocalControlSettingsView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(18)
+        .alert("Stream Deck Installation", isPresented: Binding(
+            get: { installerError != nil },
+            set: { if !$0 { installerError = nil } })) {
+            Button("OK") { installerError = nil }
+        } message: {
+            Text(installerError ?? "")
+        }
     }
 }
 

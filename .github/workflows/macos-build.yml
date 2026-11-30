@@ -34,7 +34,9 @@ jobs:
         run: |
           xcodebuild -project OpenPresentation.xcodeproj \
             -scheme OpenPresentation -configuration Debug \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/OpenPresentationDerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
       - name: Run eight-handle geometry test
         run: |
           swiftc OpenPresentation/Core/PresentationSlide.swift \
@@ -103,3 +105,23 @@ jobs:
           swiftc OpenPresentation/Core/SignalMeterMath.swift \
             Tests/RefreshAdaptivePeakMeterTests.swift -o /tmp/peak-refresh
           /tmp/peak-refresh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Bundle Stream Deck installer into OpenPresentation
+        run: |
+          npm install -g @elgato/cli
+          streamdeck pack StreamDeck/org.openpresentation.control.sdPlugin --output dist
+          installer=(dist/*.streamDeckPlugin)
+          test -f "${installer[0]}"
+          app="$RUNNER_TEMP/OpenPresentationDerivedData/Build/Products/Debug/OpenPresentation.app"
+          test -d "$app/Contents/Resources"
+          cp "${installer[0]}" "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
+          test -s "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
+          ditto -c -k --keepParent "$app" dist/OpenPresentation-macOS-with-StreamDeck.zip
+      - name: Publish macOS app with bundled Stream Deck installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresentation-macOS-with-StreamDeck
+          path: dist/OpenPresentation-macOS-with-StreamDeck.zip
+          if-no-files-found: error
