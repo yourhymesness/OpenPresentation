@@ -115,7 +115,8 @@ jobs:
           installer=(dist/*.streamDeckPlugin)
           test -f "${installer[0]}"
           app="$RUNNER_TEMP/OpenPresentationDerivedData/Build/Products/Debug/OpenPresentation.app"
-          test -d "$app/Contents/Resources"
+          test -d "$app/Contents"
+          mkdir -p "$app/Contents/Resources"
           cp "${installer[0]}" "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
           test -s "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
           ditto -c -k --keepParent "$app" dist/OpenPresentation-macOS-with-StreamDeck.zip
