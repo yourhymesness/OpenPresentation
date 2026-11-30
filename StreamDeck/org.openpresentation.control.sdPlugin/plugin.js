@@ -45,7 +45,7 @@ if (!port || !uuid || !registration) {
     }
   }
 
-  function artwork(color, action, title, pulse = false, progress = null) {
+  function artwork(color, action, title, pulse = false, countdownSeconds = null) {
     const suffix = action.split(".").pop();
     const icon = {
       next: '<path d="M44 38v68M62 42l40 30-40 30z"/>',
@@ -61,14 +61,18 @@ if (!port || !uuid || !registration) {
       slide: '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>'
     }[suffix] || '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>';
     const ring = pulse ? '<rect x="6" y="6" width="132" height="132" rx="19" fill="none" stroke="#fff" stroke-width="4" opacity="0.8"/>' : '';
-    // The timer ring is a sequence of low-rate SVG updates, not a GIF or video.
-    const fraction = progress == null ? null : Math.max(0, Math.min(1, progress));
-    const countdown = fraction == null ? '' : `<circle cx="72" cy="72" r="59" fill="none" stroke="#67e8f9" stroke-width="5" stroke-dasharray="${(fraction * 370.7).toFixed(1)} 370.7" transform="rotate(-90 72 72)"/>`;
+    // When Auto is running, replace the clock graphic with a large numeric
+    // countdown. No animated ring or duplicate time in the lower label.
+    const autoCountdown = suffix === "auto" && countdownSeconds !== null;
+    const countdown = autoCountdown
+      ? `<text x="72" y="92" text-anchor="middle" font-family="-apple-system,Arial,sans-serif" font-size="${String(countdownSeconds).length > 3 ? 49 : 65}" font-weight="800" fill="#fff">${countdownSeconds}</text>`
+      : "";
     const escapeXML = (value) => String(value).replace(/[&<>"']/g, (char) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]);
-    const lines = title.split("\n").slice(0, 2).map((line) => escapeXML(line.slice(0, 15)));
+    const lines = (autoCountdown ? ["AUTO"] : title.split("\n").slice(0, 2))
+      .map((line) => escapeXML(line.slice(0, 15)));
     const labels = lines.map((line, index) => `<text x="72" y="${lines.length === 1 ? 124 : 111 + index * 18}" text-anchor="middle" font-family="-apple-system,Arial,sans-serif" font-size="${line.length > 12 ? 13 : 16}" font-weight="700" fill="#fff">${line}</text>`).join("");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${color}"/><stop offset="1" stop-color="#07121e"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="url(#g)"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.23" stroke-width="2"/>${ring}${countdown}<g transform="translate(23 -6) scale(0.68)" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${icon}</g>${labels}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${color}"/><stop offset="1" stop-color="#07121e"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="url(#g)"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.23" stroke-width="2"/>${ring}${countdown}${autoCountdown ? "" : `<g transform="translate(23 -6) scale(0.68)" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${icon}</g>`}${labels}</svg>`;
     return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
   }
 
@@ -128,7 +132,7 @@ if (!port || !uuid || !registration) {
       const command = commands.get(action);
       let title = command ? titles.get(command) : "PROGRAM";
       let color = "#172b4d";
-      let progress = null;
+      let countdownSeconds = null;
       if (action.endsWith(".slide")) {
         const entry = status?.slides?.find((value) => value.id === settings?.slideID);
         title = entry ? `${entry.number}\n${String(entry.title).slice(0, 15)}` : "CHOOSE\nSLIDE";
@@ -152,20 +156,20 @@ if (!port || !uuid || !registration) {
         title = status?.loopEnabled ? "LOOP\nON" : "LOOP\nOFF";
         if (status?.loopEnabled) color = "#18794e";
       } else if (command === "auto") {
-        title = status?.autoEnabled ? `AUTO\n${Math.ceil(status.autoRemaining || 0)}s` : "AUTO\nOFF";
+        title = status?.autoEnabled ? "AUTO" : "AUTO\nOFF";
         if (status?.autoEnabled) {
           color = "#18794e";
-          progress = Math.round((status.autoProgress || 0) * 30) / 30;
+          countdownSeconds = status.autoRemaining > 0 ? Math.ceil(status.autoRemaining) : "—";
         }
       }
       const pulse = (command === "blackout" && status?.blackout) && Math.floor(Date.now() / 850) % 2 === 0;
-      const signature = `${title}|${color}|${pulse}|${progress}`;
+      const signature = `${title}|${color}|${pulse}|${countdownSeconds}`;
       if (lastRendered.get(context) !== signature) {
         lastRendered.set(context, signature);
         // Stream Deck's native title overlaps custom icons. Draw the label into
         // the SVG with reserved space, and explicitly clear the native title.
         send("setTitle", context, { title: "", target: 0 });
-        send("setImage", context, { image: artwork(color, action, title, pulse, progress), target: 0 });
+        send("setImage", context, { image: artwork(color, action, title, pulse, countdownSeconds), target: 0 });
       }
     }
   }

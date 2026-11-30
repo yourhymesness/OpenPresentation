@@ -160,8 +160,9 @@ custom SVGs; active Blackout has a low-rate pulsing indicator (not a GIF).
 
 **Show controls:** Volume Up/Down change the master mix in 5% steps; Mute
 toggles the master mute. Auto Transition toggles the currently configured
-automatic slide advance and shows the countdown in seconds plus a filling
-progress ring; Loop Slides toggles the existing auto-advance loop option.
+automatic slide advance: while enabled, its clock icon changes to a large
+countdown number (in seconds), with no progress ring; while disabled, the
+clock icon returns. Loop Slides toggles the existing auto-advance loop option.
 Master Audio Meter displays two 15-segment live L/R bars in green, yellow,
 and red with peak-hold markers, refreshed at up to 10 Hz only while the key is
 visible. Like the in-app master meter, it estimates the post-fader mix from
