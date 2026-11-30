@@ -20,6 +20,7 @@ if (!port || !uuid || !registration) {
   const visible = new Map();
   const lastRendered = new Map();
   const heldPeaks = new Map();
+  const shownLevels = new Map();
   const commands = new Map([
     ["org.openpresentation.control.next", "next"],
     ["org.openpresentation.control.previous", "previous"],
@@ -177,10 +178,14 @@ if (!port || !uuid || !registration) {
     let meter;
     try { meter = await request("GET", "meter"); } catch { meter = null; }
     for (const [context] of contexts) {
-      const left = meter?.left || 0, right = meter?.right || 0;
+      const previousLevel = shownLevels.get(context) || {left:0,right:0};
+      const follow = (previous, incoming) => Math.max(incoming, previous - 0.045);
+      const left = meter ? follow(previousLevel.left, meter.left || 0) : 0;
+      const right = meter ? follow(previousLevel.right, meter.right || 0) : 0;
+      shownLevels.set(context, {left,right});
       const previous = heldPeaks.get(context) || {left:0,right:0};
-      const peak = {left:Math.max(left, previous.left - 0.025),
-                    right:Math.max(right, previous.right - 0.025)};
+      const peak = {left:Math.max(left, previous.left - 0.012),
+                    right:Math.max(right, previous.right - 0.012)};
       heldPeaks.set(context, peak);
       // Quantize changes to LED segments, avoiding redundant image transfers.
       const signature = [left, right, peak.left, peak.right].map(x => Math.ceil(x * 15)).join("|") + `|${!meter}`;
@@ -196,7 +201,7 @@ if (!port || !uuid || !registration) {
   socket.addEventListener("open", () => {
     socket.send(JSON.stringify({ event: registration, uuid }));
     setInterval(() => { void updateStatus(); }, 1000);
-    setInterval(() => { void updateMeters(); }, 200);
+    setInterval(() => { void updateMeters(); }, 100);
   });
 
   socket.addEventListener("message", async (event) => {
@@ -211,6 +216,7 @@ if (!port || !uuid || !registration) {
       visible.delete(message.context);
       lastRendered.delete(message.context);
       heldPeaks.delete(message.context);
+      shownLevels.delete(message.context);
     } else if (message.event === "didReceiveSettings") {
       const item = visible.get(message.context);
       if (item) item.settings = message.payload?.settings || {};

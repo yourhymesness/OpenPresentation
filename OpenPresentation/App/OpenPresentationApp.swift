@@ -676,11 +676,11 @@ final class LocalShowControlServer: ObservableObject {
             // deliberately slower than the in-app meter and does not run a
             // permanent main-thread animation in the show controller.
             LiveAudioMeters.shared.poll()
-            let signal = LiveAudioMeters.shared.master
-            send(["left": SignalMeterMath.fraction(signal.peakLeft),
-                  "right": SignalMeterMath.fraction(signal.peakRight),
-                  "peakLeft": signal.peakLeft,
-                  "peakRight": signal.peakRight,
+            let peaks = LiveAudioMeters.shared.streamDeckPeaks()
+            send(["left": SignalMeterMath.fraction(peaks.left),
+                  "right": SignalMeterMath.fraction(peaks.right),
+                  "peakLeft": peaks.left,
+                  "peakRight": peaks.right,
                   "estimated": true], on: connection)
             return
         }

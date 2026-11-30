@@ -174,6 +174,17 @@ final class LiveAudioMeters: ObservableObject {
     static let shared = LiveAudioMeters()
     @Published private(set) var program: StereoSignal = .silent
     @Published private(set) var master: StereoSignal = .silent
+    /// Short peak window for slower external displays. PCM taps are drained by
+    /// the in-app 20 Hz meter too; an individual remote poll can see an empty
+    /// buffer even when sound is playing continuously.
+    private var recentMasterPeaks: [(date: Date, left: Double, right: Double)] = []
+
+    func streamDeckPeaks() -> (left: Double, right: Double) {
+        let cutoff = Date().addingTimeInterval(-0.45)
+        recentMasterPeaks.removeAll { $0.date < cutoff }
+        return (recentMasterPeaks.map { $0.left }.max() ?? 0,
+                recentMasterPeaks.map { $0.right }.max() ?? 0)
+    }
 
     private final class Source {
         weak var player: AVPlayer?
@@ -255,5 +266,10 @@ final class LiveAudioMeters: ObservableObject {
         for id in staleIDs { sources.removeValue(forKey: id) }
         program = SignalMeterMath.estimatedMix(beforeMaster)
         master = SignalMeterMath.estimatedMix(atMaster)
+        let cutoff = Date().addingTimeInterval(-0.45)
+        recentMasterPeaks.removeAll { $0.date < cutoff }
+        if master.peakLeft > 0 || master.peakRight > 0 {
+            recentMasterPeaks.append((Date(), master.peakLeft, master.peakRight))
+        }
     }
 }

@@ -155,10 +155,12 @@ toggles the master mute. Auto Transition toggles the currently configured
 automatic slide advance and shows the countdown in seconds plus a filling
 progress ring; Loop Slides toggles the existing auto-advance loop option.
 Master Audio Meter displays two 15-segment live L/R bars in green, yellow,
-and red with peak-hold markers, refreshed at up to 5 Hz only while the key is
+and red with peak-hold markers, refreshed at up to 10 Hz only while the key is
 visible. Like the in-app master meter, it estimates the post-fader mix from
 active decoded players; it is not a hardware audio-loopback or sample-accurate
-final output meter. The companion requests this data from `GET /v1/meter`.
+final output meter. A short 450 ms peak window prevents intermittent empty
+PCM accumulator reads from flashing the external meter to zero. The companion
+requests this data from `GET /v1/meter`.
 The numeric Slide Slot, Slide Page, and Take Preview actions have been removed
 from the plugin catalog. Existing keys configured with those older actions
 should be replaced with the dropdown-based Slide action. This iteration
