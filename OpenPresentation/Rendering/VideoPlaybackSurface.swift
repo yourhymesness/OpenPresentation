@@ -91,7 +91,12 @@ final class VideoPlayerPrewarmCache {
             }
             player.isMuted = true
             player.volume = 0
-            player.preroll(atRate: 1) { _ in }
+            // A newly constructed AVPlayer/AVQueuePlayer may not have a
+            // ready-to-play current item yet (particularly while AVPlayerLooper
+            // is arranging its queue). Calling preroll here can throw an
+            // uncaught AVFoundation Objective-C exception and abort the app
+            // when a Blind slide is selected. Retaining the muted player and
+            // the separate first-frame cache is safe without forced preroll.
         }
     }
 
