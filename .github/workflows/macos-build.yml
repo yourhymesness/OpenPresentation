@@ -30,10 +30,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Build OpenPresentation without code signing
+      - name: Build OpenPresentation Release without code signing
         run: |
           xcodebuild -project OpenPresentation.xcodeproj \
-            -scheme OpenPresentation -configuration Debug \
+            -scheme OpenPresentation -configuration Release \
             -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/OpenPresentationDerivedData" \
             CODE_SIGNING_ALLOWED=NO build
@@ -114,7 +114,7 @@ jobs:
           streamdeck pack StreamDeck/org.openpresentation.control.sdPlugin --output dist
           installer=(dist/*.streamDeckPlugin)
           test -f "${installer[0]}"
-          app="$RUNNER_TEMP/OpenPresentationDerivedData/Build/Products/Debug/OpenPresentation.app"
+          app="$RUNNER_TEMP/OpenPresentationDerivedData/Build/Products/Release/OpenPresentation.app"
           test -d "$app/Contents"
           mkdir -p "$app/Contents/Resources"
           cp "${installer[0]}" "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
