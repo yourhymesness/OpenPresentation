@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenPresentation Slide</title>
+  <style>
+    body{margin:14px;font:12px -apple-system,BlinkMacSystemFont,sans-serif;color:#ddd;background:#292929}
+    label{display:block;margin-bottom:7px;font-weight:600}
+    select,button{box-sizing:border-box;width:100%;padding:8px;color:#fff;background:#444;border:1px solid #666;border-radius:5px}
+    button{margin-top:9px;cursor:pointer;background:#285680}
+    p{line-height:1.45;color:#aaa;font-size:11px}
+  </style>
+</head>
+<body>
+  <label for="slide">Slide to control</label>
+  <select id="slide"><option value="">Connect OpenPresentation to load slides…</option></select>
+  <button id="refresh">Refresh slide list</button>
+  <p id="hint">In Blind mode, this key selects Preview. In Live mode, it takes the selected slide.</p>
+  <script>
+    let socket, context, action, selectedID = "";
+    const select = document.getElementById("slide");
+    const hint = document.getElementById("hint");
+
+    function send(event, payload = {}) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({event, context, action, payload}));
+      }
+    }
+
+    function showSlides(slides) {
+      select.replaceChildren();
+      const placeholder = new Option(slides.length ? "Choose a slide…" : "No slides available", "");
+      select.add(placeholder);
+      for (const slide of slides) {
+        const option = new Option(`${slide.number}. ${slide.title}`, slide.id);
+        select.add(option);
+      }
+      select.value = selectedID;
+      hint.textContent = slides.length
+        ? "Select a slide. Its ID remains stable when the show is reordered."
+        : "OpenPresentation must be running with Settings → Control enabled.";
+    }
+
+    window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, info, actionInfo) => {
+      const details = JSON.parse(actionInfo);
+      context = uuid;
+      action = details.action;
+      selectedID = details.payload?.settings?.slideID || "";
+      socket = new WebSocket(`ws://127.0.0.1:${port}`);
+      socket.addEventListener("open", () => {
+        socket.send(JSON.stringify({event:registerEvent, uuid}));
+        send("getSettings");
+        send("sendToPlugin", {type:"listSlides"});
+      });
+      socket.addEventListener("message", (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.event === "didReceiveSettings") {
+          selectedID = message.payload?.settings?.slideID || "";
+          select.value = selectedID;
+        } else if (message.event === "sendToPropertyInspector") {
+          showSlides(message.payload?.slides || []);
+        }
+      });
+    };
+
+    document.getElementById("refresh").addEventListener("click", () => {
+      send("sendToPlugin", {type:"listSlides"});
+    });
+    select.addEventListener("change", () => {
+      selectedID = select.value;
+      send("setSettings", {slideID:selectedID});
+    });
+  </script>
+</body>
+</html>

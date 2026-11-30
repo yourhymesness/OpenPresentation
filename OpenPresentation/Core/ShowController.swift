@@ -225,6 +225,11 @@ final class ShowController: ObservableObject {
     /// mode intentionally keeps the published Program order frozen.
     var controlSlideList: [PresentationSlide] { programSequence }
 
+    func controlSelectSlide(id: UUID) -> Bool {
+        guard let number = programSequence.firstIndex(where: { $0.id == id }) else { return false }
+        return controlSelectSlide(number: number + 1)
+    }
+
     func controlSelectSlide(number: Int) -> Bool {
         let sequence = programSequence
         guard number > 0 && number <= sequence.count else { return false }

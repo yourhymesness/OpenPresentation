@@ -59,8 +59,21 @@ if (!port || !uuid || !registration) {
     return (pageByDevice.get(deviceId) || 0) * pageSize(deviceId) + slot;
   }
 
-  function background(color) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" rx="22" fill="${color}"/><rect x="12" y="12" width="120" height="120" rx="15" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/></svg>`;
+  function artwork(color, action, pulse = false) {
+    const suffix = action.split(".").pop();
+    const icon = {
+      next: '<path d="M44 38v68M62 42l40 30-40 30z"/>',
+      previous: '<path d="M100 38v68M82 42L42 72l40 30z"/>',
+      take: '<path d="M49 34l57 38-57 38z"/>',
+      blackout: '<circle cx="72" cy="72" r="34"/><path d="M48 96l48-48"/>',
+      clear: '<path d="M40 88l42-48 30 25-40 42H55zM76 104h37"/>',
+      status: '<rect x="32" y="40" width="80" height="57" rx="7"/><path d="M55 111h34M72 98v13"/>',
+      pageprevious: '<path d="M85 39L51 72l34 33"/>',
+      pagenext: '<path d="M59 39l34 33-34 33"/>',
+      slide: '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>'
+    }[suffix] || '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>';
+    const ring = pulse ? '<circle cx="72" cy="72" r="60" fill="none" stroke="#fff" stroke-width="5" opacity="0.8"/>' : '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${color}"/><stop offset="1" stop-color="#07121e"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="url(#g)"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.23" stroke-width="2"/>${ring}<g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`;
     return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
   }
 
@@ -90,12 +103,17 @@ if (!port || !uuid || !registration) {
     let status;
     try { status = await request("GET", "status"); } catch { status = null; }
     for (const [context, item] of visible) {
-      const { action, deviceId } = item;
+      const { action, deviceId, settings } = item;
       const command = commands.get(action);
       let title = command ? titles.get(command) : "PROGRAM";
       let color = "#172b4d";
       const slide = slideNumber(action, deviceId);
-      if (slotNumber(action) != null) {
+      if (action.endsWith(".slide")) {
+        const entry = status?.slides?.find((value) => value.id === settings?.slideID);
+        title = entry ? `${entry.number}\n${String(entry.title).slice(0, 28)}` : "CHOOSE\nSLIDE";
+        if (entry && entry.number === status.liveIndex) color = "#18794e";
+        else if (entry && entry.number === status.selectedIndex) color = "#af741e";
+      } else if (slotNumber(action) != null) {
         const entry = slide != null && status?.slides?.[slide - 1];
         title = entry ? `${slide}\n${String(entry.title).slice(0, 28)}` : "—";
         if (entry && slide === status.liveIndex) color = "#18794e";
@@ -114,11 +132,12 @@ if (!port || !uuid || !registration) {
         title = "CLEAR\nON";
         color = "#a02b33";
       }
-      const signature = `${title}|${color}`;
+      const pulse = (command === "blackout" && status?.blackout) && Math.floor(Date.now() / 850) % 2 === 0;
+      const signature = `${title}|${color}|${pulse}`;
       if (lastRendered.get(context) !== signature) {
         lastRendered.set(context, signature);
         send("setTitle", context, { title, target: 0 });
-        send("setImage", context, { image: background(color), target: 0 });
+        send("setImage", context, { image: artwork(color, action, pulse), target: 0 });
       }
     }
   }
@@ -132,13 +151,38 @@ if (!port || !uuid || !registration) {
     let message;
     try { message = JSON.parse(String(event.data)); } catch { return; }
     if (message.event === "willAppear") {
-      visible.set(message.context, { action: message.action, deviceId: message.device });
+      visible.set(message.context, { action: message.action, deviceId: message.device,
+                                     settings: message.payload?.settings || {} });
       await updateStatus();
     } else if (message.event === "willDisappear") {
       visible.delete(message.context);
       lastRendered.delete(message.context);
+    } else if (message.event === "didReceiveSettings") {
+      const item = visible.get(message.context);
+      if (item) item.settings = message.payload?.settings || {};
+      lastRendered.delete(message.context);
+      await updateStatus();
+    } else if (message.event === "sendToPlugin" && message.payload?.type === "listSlides") {
+      let slides = [];
+      try { slides = (await request("GET", "status")).slides || []; } catch { /* Offline */ }
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({event:"sendToPropertyInspector",action:message.action,
+                                    context:message.context,payload:{slides}}));
+      }
     } else if (message.event === "keyDown") {
       const deviceId = message.device;
+      if (message.action.endsWith(".slide")) {
+        const slideID = visible.get(message.context)?.settings?.slideID;
+        if (!slideID) { send("showAlert", message.context); return; }
+        try {
+          await request("POST", `command/slide-id/${encodeURIComponent(slideID)}`);
+          send("showOk", message.context);
+        } catch {
+          send("showAlert", message.context);
+        }
+        await updateStatus();
+        return;
+      }
       if (message.action.endsWith(".pagenext") || message.action.endsWith(".pageprevious")) {
         try {
           const direction = message.action.endsWith(".pagenext") ? 1 : -1;

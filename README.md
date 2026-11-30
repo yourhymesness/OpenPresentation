@@ -133,11 +133,21 @@ macOS Stream Deck SDK v2 companion. It controls OpenPresentation **without
 keyboard focus** and shows Program slide number and blackout/clear state.
 
 1. Run OpenPresentation. In **Settings → Control**, enable local control.
-2. Install Elgato's CLI (`npm install -g @elgato/cli`) with Node.js 24+ and
-   Stream Deck 7.1+, then from the repository root run:
-   `streamdeck link StreamDeck/org.openpresentation.control.sdPlugin`
+2. Download the **OpenPresentation-StreamDeck-Installer** artifact from the
+   latest successful macOS Build GitHub Actions run, unzip it, and double-click
+   the `.streamDeckPlugin` file. For development, you can instead install
+   Elgato's CLI (`npm install -g @elgato/cli`) with Node.js 24+ and Stream Deck
+   7.1+, then run `streamdeck link StreamDeck/org.openpresentation.control.sdPlugin`.
 3. Open the Stream Deck app and add OpenPresentation's Next, Previous, Take,
-   Blackout, Clear, Program Status, Slide Slot, and Slide Page actions to your keys.
+   Blackout, Clear, Program Status, **Slide (Choose from List)**, and optional
+   legacy Slide Slot and Slide Page actions to your keys.
+
+**Choose a slide:** Drag **Slide (Choose from List)** onto any key, click the
+key in Stream Deck, then pick the desired slide from the **Slide to control**
+dropdown. Use **Refresh slide list** after editing a show. The action tracks
+the slide's stable ID, so reordering slides does not change the key's target.
+Its key artwork and label follow Program/Preview status. The key graphics are
+custom SVGs; active Blackout has a low-rate pulsing indicator (not a GIF).
 
 **Slide pages:** Add `Slide Slot 1`, `Slide Slot 2`, etc. in order, then
 `Previous Slide Page` and `Next Slide Page`. Slots show the current cue number
@@ -152,9 +162,10 @@ thumbnails; thumbnail transfer and bundled default profiles are still planned.
 The companion reads its token from the same Mac user's OpenPresentation
 preferences. The API listens **only on 127.0.0.1:47392**, is off by default,
 and requires the token for every request. Status uses `GET /v1/status` and
-commands use `POST /v1/command/{next|previous|take|blackout|clear|live|blind}`
-or `POST /v1/command/slide/<number>`. The status response also includes the
-ordered slide titles and selected Preview index.
+commands use `POST /v1/command/{next|previous|take|blackout|clear|live|blind}`,
+`POST /v1/command/slide/<number>`, or the stable
+`POST /v1/command/slide-id/<UUID>`. Status includes ordered slide titles,
+stable slide IDs, and the selected Preview index.
 Do not expose this port through tunnels, proxies, or port forwarding. The
 companion is an initial developer build; it is not yet a signed Marketplace
 plugin or qualified for show-critical control.

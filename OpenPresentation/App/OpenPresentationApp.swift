@@ -681,9 +681,19 @@ final class LocalShowControlServer: ObservableObject {
                   "selectedIndex": selected.map { $0 + 1 } ?? 0,
                   "liveTitle": show.liveSlide?.displayTitle ?? "",
                   "slides": sequence.enumerated().map { ["number": $0.offset + 1,
-                                                            "title": String($0.element.displayTitle.prefix(100))] },
+                                                            "title": String($0.element.displayTitle.prefix(100)),
+                                                            "id": $0.element.id.uuidString] },
                   "blackout": show.isBlackout,
                   "cleared": show.isCleared], on: connection)
+            return
+        }
+        if method == "POST" && path.hasPrefix("/v1/command/slide-id/") {
+            let raw = String(path.dropFirst("/v1/command/slide-id/".count))
+            guard let id = UUID(uuidString: raw), show.controlSelectSlide(id: id) else {
+                send(["error": "Slide not found"], code: 404, on: connection)
+                return
+            }
+            send(["ok": true], on: connection)
             return
         }
         if method == "POST" && path.hasPrefix("/v1/command/slide/") {
