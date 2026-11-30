@@ -140,7 +140,8 @@ keyboard focus** and shows Program slide number and blackout/clear state.
    7.1+, then run `streamdeck link StreamDeck/org.openpresentation.control.sdPlugin`.
 3. Open the Stream Deck app and add OpenPresentation's Next, Previous,
    Blackout, Clear, Program Status, **Slide (Choose from List)**,
-   Master Volume Up/Down, Master Mute, Auto Transition, or Loop Slides actions.
+   Master Volume Up/Down, Master Mute, Master Audio Meter, Auto Transition,
+   or Loop Slides actions.
 
 **Choose a slide:** Drag **Slide (Choose from List)** onto any key, click the
 key in Stream Deck, then pick the desired slide from the **Slide to control**
@@ -153,6 +154,11 @@ custom SVGs; active Blackout has a low-rate pulsing indicator (not a GIF).
 toggles the master mute. Auto Transition toggles the currently configured
 automatic slide advance and shows the countdown in seconds plus a filling
 progress ring; Loop Slides toggles the existing auto-advance loop option.
+Master Audio Meter displays two 15-segment live L/R bars in green, yellow,
+and red with peak-hold markers, refreshed at up to 5 Hz only while the key is
+visible. Like the in-app master meter, it estimates the post-fader mix from
+active decoded players; it is not a hardware audio-loopback or sample-accurate
+final output meter. The companion requests this data from `GET /v1/meter`.
 The numeric Slide Slot, Slide Page, and Take Preview actions have been removed
 from the plugin catalog. Existing keys configured with those older actions
 should be replaced with the dropdown-based Slide action. This iteration

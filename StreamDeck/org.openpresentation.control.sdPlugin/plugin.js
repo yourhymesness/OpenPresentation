@@ -19,6 +19,7 @@ if (!port || !uuid || !registration) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   const visible = new Map();
   const lastRendered = new Map();
+  const heldPeaks = new Map();
   const commands = new Map([
     ["org.openpresentation.control.next", "next"],
     ["org.openpresentation.control.previous", "previous"],
@@ -70,10 +71,34 @@ if (!port || !uuid || !registration) {
     return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
   }
 
+  function meterArtwork(left, right, heldLeft, heldRight, offline = false) {
+    const clamp = (level) => Math.max(0, Math.min(1, Number(level) || 0));
+    const segments = (x, value, peak) => {
+      const count = Math.ceil(clamp(value) * 15);
+      const peakRow = Math.min(14, Math.max(0, Math.ceil(clamp(peak) * 15) - 1));
+      let shapes = "";
+      for (let row = 0; row < 15; row += 1) {
+        const y = 104 - row * 6.3;
+        const active = row < count;
+        const color = row >= 13 ? "#f43f5e" : row >= 10 ? "#facc15" : "#33df7a";
+        shapes += `<rect x="${x}" y="${y.toFixed(1)}" width="27" height="4.5" rx="1" fill="${active ? color : "#203a42"}"/>`;
+        if (peak > 0 && row === peakRow) shapes += `<rect x="${x}" y="${(y - 1).toFixed(1)}" width="27" height="1.5" fill="#ffffff"/>`;
+      }
+      return shapes;
+    };
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" rx="22" fill="#081b27"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#547a84" stroke-width="2"/>${segments(34, left, heldLeft)}${segments(83, right, heldRight)}<g fill="#e7f7f5" font-family="Arial,sans-serif" font-weight="700" text-anchor="middle"><text x="47" y="119" font-size="10">L</text><text x="96" y="119" font-size="10">R</text><text x="72" y="133" font-size="11">${offline ? "OFFLINE" : "MASTER · EST"}</text></g></svg>`;
+    return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  }
+
+  let cachedToken = "";
+  let tokenExpiration = 0;
   function token() {
+    if (cachedToken && Date.now() < tokenExpiration) return cachedToken;
     try {
-      return execFileSync("/usr/bin/defaults", ["read", "org.openpresentation.prototype.v015",
+      cachedToken = execFileSync("/usr/bin/defaults", ["read", "org.openpresentation.prototype.v015",
         "localShowControlToken"], { encoding: "utf8", timeout: 1200 }).trim();
+      tokenExpiration = Date.now() + 10000;
+      return cachedToken;
     } catch {
       return "";
     }
@@ -92,11 +117,12 @@ if (!port || !uuid || !registration) {
   }
 
   async function updateStatus() {
-    if (!visible.size) return;
+    if (![...visible.values()].some(({action}) => !action.endsWith(".meter"))) return;
     let status;
     try { status = await request("GET", "status"); } catch { status = null; }
     for (const [context, item] of visible) {
       const { action, settings } = item;
+      if (action.endsWith(".meter")) continue;
       const command = commands.get(action);
       let title = command ? titles.get(command) : "PROGRAM";
       let color = "#172b4d";
@@ -142,9 +168,35 @@ if (!port || !uuid || !registration) {
     }
   }
 
+  let meterPolling = false;
+  async function updateMeters() {
+    if (meterPolling) return;
+    const contexts = [...visible].filter(([, item]) => item.action.endsWith(".meter"));
+    if (!contexts.length) return;
+    meterPolling = true;
+    let meter;
+    try { meter = await request("GET", "meter"); } catch { meter = null; }
+    for (const [context] of contexts) {
+      const left = meter?.left || 0, right = meter?.right || 0;
+      const previous = heldPeaks.get(context) || {left:0,right:0};
+      const peak = {left:Math.max(left, previous.left - 0.025),
+                    right:Math.max(right, previous.right - 0.025)};
+      heldPeaks.set(context, peak);
+      // Quantize changes to LED segments, avoiding redundant image transfers.
+      const signature = [left, right, peak.left, peak.right].map(x => Math.ceil(x * 15)).join("|") + `|${!meter}`;
+      if (lastRendered.get(context) !== signature) {
+        lastRendered.set(context, signature);
+        send("setTitle", context, {title:"",target:0});
+        send("setImage", context, {image:meterArtwork(left,right,peak.left,peak.right,!meter),target:0});
+      }
+    }
+    meterPolling = false;
+  }
+
   socket.addEventListener("open", () => {
     socket.send(JSON.stringify({ event: registration, uuid }));
     setInterval(() => { void updateStatus(); }, 1000);
+    setInterval(() => { void updateMeters(); }, 200);
   });
 
   socket.addEventListener("message", async (event) => {
@@ -154,9 +206,11 @@ if (!port || !uuid || !registration) {
       visible.set(message.context, { action: message.action,
                                      settings: message.payload?.settings || {} });
       await updateStatus();
+      await updateMeters();
     } else if (message.event === "willDisappear") {
       visible.delete(message.context);
       lastRendered.delete(message.context);
+      heldPeaks.delete(message.context);
     } else if (message.event === "didReceiveSettings") {
       const item = visible.get(message.context);
       if (item) item.settings = message.payload?.settings || {};

@@ -3,7 +3,7 @@
   "Name": "OpenPresentation",
   "Description": "Local show control for OpenPresentation",
   "Author": "HiTech Productions",
-  "Version": "0.3.0.0",
+  "Version": "0.4.0.0",
   "UUID": "org.openpresentation.control",
   "SDKVersion": 2,
   "CodePath": "plugin.js",
@@ -23,6 +23,7 @@
     { "UUID": "org.openpresentation.control.volumeup", "Name": "Master Volume Up", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.volumedown", "Name": "Master Volume Down", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.mute", "Name": "Master Mute", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
+    { "UUID": "org.openpresentation.control.meter", "Name": "Master Audio Meter", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.auto", "Name": "Auto Transition", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] },
     { "UUID": "org.openpresentation.control.loop", "Name": "Loop Slides", "Icon": "icons/key", "States": [{ "Image": "icons/key" }] }
   ]

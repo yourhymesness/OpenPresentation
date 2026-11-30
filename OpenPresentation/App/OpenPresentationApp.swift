@@ -671,6 +671,19 @@ final class LocalShowControlServer: ObservableObject {
         guard authorized else { send(["error": "Unauthorized"], code: 401, on: connection); return }
         guard parts.count >= 2 else { send(["error": "Bad request"], code: 400, on: connection); return }
         let method = String(parts[0]), path = String(parts[1])
+        if method == "GET" && path == "/v1/meter" {
+            // Poll only on explicit meter requests. The Stream Deck display is
+            // deliberately slower than the in-app meter and does not run a
+            // permanent main-thread animation in the show controller.
+            LiveAudioMeters.shared.poll()
+            let signal = LiveAudioMeters.shared.master
+            send(["left": SignalMeterMath.fraction(signal.peakLeft),
+                  "right": SignalMeterMath.fraction(signal.peakRight),
+                  "peakLeft": signal.peakLeft,
+                  "peakRight": signal.peakRight,
+                  "estimated": true], on: connection)
+            return
+        }
         if method == "GET" && path == "/v1/status" {
             let sequence = show.controlSlideList
             let live = sequence.firstIndex(where: { $0.id == show.liveSlideID })
