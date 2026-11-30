@@ -59,7 +59,7 @@ if (!port || !uuid || !registration) {
     return (pageByDevice.get(deviceId) || 0) * pageSize(deviceId) + slot;
   }
 
-  function artwork(color, action, pulse = false) {
+  function artwork(color, action, title, pulse = false) {
     const suffix = action.split(".").pop();
     const icon = {
       next: '<path d="M44 38v68M62 42l40 30-40 30z"/>',
@@ -72,8 +72,12 @@ if (!port || !uuid || !registration) {
       pagenext: '<path d="M59 39l34 33-34 33"/>',
       slide: '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>'
     }[suffix] || '<rect x="33" y="39" width="78" height="61" rx="6"/><path d="M45 55h54M45 70h42M45 84h30"/>';
-    const ring = pulse ? '<circle cx="72" cy="72" r="60" fill="none" stroke="#fff" stroke-width="5" opacity="0.8"/>' : '';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${color}"/><stop offset="1" stop-color="#07121e"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="url(#g)"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.23" stroke-width="2"/>${ring}<g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`;
+    const ring = pulse ? '<rect x="6" y="6" width="132" height="132" rx="19" fill="none" stroke="#fff" stroke-width="4" opacity="0.8"/>' : '';
+    const escapeXML = (value) => String(value).replace(/[&<>"']/g, (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]);
+    const lines = title.split("\n").slice(0, 2).map((line) => escapeXML(line.slice(0, 15)));
+    const labels = lines.map((line, index) => `<text x="72" y="${lines.length === 1 ? 124 : 111 + index * 18}" text-anchor="middle" font-family="-apple-system,Arial,sans-serif" font-size="${line.length > 12 ? 13 : 16}" font-weight="700" fill="#fff">${line}</text>`).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${color}"/><stop offset="1" stop-color="#07121e"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="url(#g)"/><rect x="8" y="8" width="128" height="128" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.23" stroke-width="2"/>${ring}<g transform="translate(23 -6) scale(0.68)" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${icon}</g>${labels}</svg>`;
     return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
   }
 
@@ -110,12 +114,12 @@ if (!port || !uuid || !registration) {
       const slide = slideNumber(action, deviceId);
       if (action.endsWith(".slide")) {
         const entry = status?.slides?.find((value) => value.id === settings?.slideID);
-        title = entry ? `${entry.number}\n${String(entry.title).slice(0, 28)}` : "CHOOSE\nSLIDE";
+        title = entry ? `${entry.number}\n${String(entry.title).slice(0, 15)}` : "CHOOSE\nSLIDE";
         if (entry && entry.number === status.liveIndex) color = "#18794e";
         else if (entry && entry.number === status.selectedIndex) color = "#af741e";
       } else if (slotNumber(action) != null) {
         const entry = slide != null && status?.slides?.[slide - 1];
-        title = entry ? `${slide}\n${String(entry.title).slice(0, 28)}` : "—";
+        title = entry ? `${slide}\n${String(entry.title).slice(0, 15)}` : "—";
         if (entry && slide === status.liveIndex) color = "#18794e";
         else if (entry && slide === status.selectedIndex) color = "#af741e";
       } else if (action.endsWith(".pageprevious")) {
@@ -136,8 +140,10 @@ if (!port || !uuid || !registration) {
       const signature = `${title}|${color}|${pulse}`;
       if (lastRendered.get(context) !== signature) {
         lastRendered.set(context, signature);
-        send("setTitle", context, { title, target: 0 });
-        send("setImage", context, { image: artwork(color, action, pulse), target: 0 });
+        // Stream Deck's native title overlaps custom icons. Draw the label into
+        // the SVG with reserved space, and explicitly clear the native title.
+        send("setTitle", context, { title: "", target: 0 });
+        send("setImage", context, { image: artwork(color, action, title, pulse), target: 0 });
       }
     }
   }
@@ -176,7 +182,6 @@ if (!port || !uuid || !registration) {
         if (!slideID) { send("showAlert", message.context); return; }
         try {
           await request("POST", `command/slide-id/${encodeURIComponent(slideID)}`);
-          send("showOk", message.context);
         } catch {
           send("showAlert", message.context);
         }
@@ -200,7 +205,6 @@ if (!port || !uuid || !registration) {
         if (slide == null) return;
         try {
           await request("POST", `command/slide/${slide}`);
-          send("showOk", message.context);
         } catch {
           send("showAlert", message.context);
         }
@@ -211,7 +215,6 @@ if (!port || !uuid || !registration) {
       if (!command) return;
       try {
         await request("POST", `command/${command}`);
-        send("showOk", message.context);
       } catch {
         send("showAlert", message.context);
       }
