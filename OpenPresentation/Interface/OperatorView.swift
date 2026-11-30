@@ -584,6 +584,10 @@ struct OperatorView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 SlideCanvas(slide: slide, canvasSize: show.canvasSize, showTransparencyCheckerboard: true)
                                     .frame(height: 112)
+                                    // Thumbnail media layers can contain native AppKit
+                                    // surfaces. Only the outer slide button should
+                                    // participate in mouse hit-testing.
+                                    .allowsHitTesting(false)
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
                                     .overlay(RoundedRectangle(cornerRadius: 5)
                                         .stroke(slide.id == show.selectedSlideID ? Color.accentColor : .gray.opacity(0.15),
@@ -1121,6 +1125,7 @@ struct OperatorView: View {
                                         .frame(width: 22)
                                         .font(.caption.monospacedDigit())
                                     SlideCanvas(slide: slide, canvasSize: show.canvasSize, showTransparencyCheckerboard: true).frame(width: 105, height: 59)
+                                        .allowsHitTesting(false)
                                         .clipShape(RoundedRectangle(cornerRadius: 5))
                                     Text(slide.displayTitle)
                                         .lineLimit(2)
@@ -1181,6 +1186,7 @@ struct OperatorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SlideCanvas(slide: slide, canvasSize: show.canvasSize, showTransparencyCheckerboard: true)
                     .frame(maxWidth: .infinity)
+                    .allowsHitTesting(false)
                     .aspectRatio(CGFloat(show.canvasSize.ratio), contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay {
