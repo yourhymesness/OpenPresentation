@@ -119,7 +119,15 @@ jobs:
           mkdir -p "$app/Contents/Resources"
           cp "${installer[0]}" "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
           test -s "$app/Contents/Resources/OpenPresentation.streamDeckPlugin"
+          # Sign the FINAL bundle after embedding the installer, so the code
+          # signature's resource seal matches the app users download.
+          # Ad-hoc signing is not Developer ID signing or notarization.
+          codesign --force --deep --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
           ditto -c -k --keepParent "$app" dist/OpenPresentation-macOS-with-StreamDeck.zip
+          mkdir -p "$RUNNER_TEMP/verify-extracted-app"
+          ditto -x -k dist/OpenPresentation-macOS-with-StreamDeck.zip "$RUNNER_TEMP/verify-extracted-app"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/verify-extracted-app/OpenPresentation.app"
       - name: Publish macOS app with bundled Stream Deck installer
         uses: actions/upload-artifact@v4
         with:
