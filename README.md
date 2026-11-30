@@ -131,6 +131,36 @@ development target; other Mac hardware has not been qualified.
 
 ## Stream Deck quick start (Hotkey actions)
 
+### Browser Web Control (experimental)
+
+OpenPresentation now includes a responsive remote-control page for phones,
+tablets, and laptops. No controller app is required on those devices; the Mac
+still runs OpenPresentation and renders the audience outputs.
+
+1. In the Mac app, open **Settings → Control** and switch on **Enable Web
+   Control on local network**. This is **off by default**, independently of
+   the loopback-only Stream Deck toggle.
+2. Find the Mac's local IP address in **System Settings → Network**.
+3. On a device connected to the same trusted local network, browse to
+   `http://<Mac-IP>:47393`.
+4. Enter the access token shown in **Settings → Control**. The page keeps the
+   token only in the current tab's memory; closing or refreshing the tab
+   requires connecting again.
+
+The web controller supports slide selection by stable ID, Next/Previous,
+Blackout, Clear, Auto/Loop, master volume/mute, and a stereo meter. The existing
+`/v1/status`, `/v1/meter`, and `/v1/command/*` API routes are reused. Blind
+mode selects a slide without changing Program; Live mode takes it. It serves
+from the Mac itself, requires a bearer token for API calls, and does not grant
+cross-origin browser access.
+
+**Security limitation:** This alpha serves plain HTTP, so its token and show
+commands are not encrypted in transit. **Use it only on an isolated/trusted
+production network.** Never expose or forward port 47393 to the internet.
+For broader distribution, HTTPS, separate pairing credentials, and stronger
+access controls are planned. The original Stream Deck API stays bound to
+`127.0.0.1:47392` and is never exposed by enabling Web Control.
+
 ### Native Stream Deck companion (experimental)
 
 The source now includes `StreamDeck/org.openpresentation.control.sdPlugin`, a

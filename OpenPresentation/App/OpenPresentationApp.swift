@@ -564,11 +564,15 @@ enum LiveAppearance: String, CaseIterable, Identifiable {
 @MainActor
 final class LocalShowControlServer: ObservableObject {
     static let enabledKey = "localShowControlEnabled"
+    static let webEnabledKey = "webShowControlEnabled"
     static let port: UInt16 = 47392
+    static let webPort: UInt16 = 47393
 
     private let show: ShowController
     private var listener: NWListener?
+    private var webListener: NWListener?
     @Published private(set) var connectionState = "Disabled"
+    @Published private(set) var webConnectionState = "Disabled"
     let token: String
 
     init(show: ShowController) {
@@ -583,59 +587,81 @@ final class LocalShowControlServer: ObservableObject {
     }
 
     func refresh() {
-        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else {
+        if !UserDefaults.standard.bool(forKey: Self.enabledKey) {
             listener?.cancel()
             listener = nil
             connectionState = "Disabled"
-            return
+        } else if listener == nil {
+            startListener(port: Self.port, web: false)
         }
-        guard listener == nil else { return }
-        connectionState = "Starting…"
-        do {
-            let parameters = NWParameters.tcp
-            parameters.requiredLocalEndpoint = .hostPort(
-                host: .ipv4(IPv4Address("127.0.0.1")!),
-                // NWListener supplies the fixed port below. Setting the same
-                // port here makes Network.framework reject the listener with
-                // POSIX EINVAL before it can accept Stream Deck connections.
-                port: .any)
-            let server = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!)
-            server.newConnectionHandler = { [weak self] connection in
-                Task { @MainActor [weak self] in self?.accept(connection) }
-            }
-            server.stateUpdateHandler = { [weak self, weak server] state in
-                Task { @MainActor [weak self, weak server] in
-                    guard let self, self.listener === server else { return }
-                    switch state {
-                    case .ready: self.connectionState = "Listening on this Mac"
-                    case .failed(let error):
-                        self.connectionState = "Failed: \(error.localizedDescription)"
-                        self.listener = nil
-                    case .cancelled: self.connectionState = "Disabled"
-                    default: break
-                    }
-                }
-            }
-            listener = server
-            server.start(queue: .main)
-        } catch {
-            connectionState = "Failed: \(error.localizedDescription)"
-            #if DEBUG
-            print("[OpenPresentation Control] Could not bind localhost: \(error)")
-            #endif
+        if !UserDefaults.standard.bool(forKey: Self.webEnabledKey) {
+            webListener?.cancel()
+            webListener = nil
+            webConnectionState = "Disabled"
+        } else if webListener == nil {
+            startListener(port: Self.webPort, web: true)
         }
     }
 
-    private func accept(_ connection: NWConnection) {
+    private func startListener(port: UInt16, web: Bool) {
+        if web { webConnectionState = "Starting…" }
+        else { connectionState = "Starting…" }
+        do {
+            let parameters = NWParameters.tcp
+            // Keep Stream Deck on loopback. Only the explicit Web Control
+            // toggle may bind to all network interfaces.
+            if !web {
+                parameters.requiredLocalEndpoint = .hostPort(
+                    host: .ipv4(IPv4Address("127.0.0.1")!), port: .any)
+            }
+            let server = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port)!)
+            server.newConnectionHandler = { [weak self] connection in
+                Task { @MainActor [weak self] in self?.accept(connection, web: web) }
+            }
+            server.stateUpdateHandler = { [weak self, weak server] state in
+                Task { @MainActor [weak self, weak server] in
+                    guard let self, let server else { return }
+                    if web {
+                        guard self.webListener === server else { return }
+                        switch state {
+                        case .ready: self.webConnectionState = "Listening on local network"
+                        case .failed(let error):
+                            self.webConnectionState = "Failed: \(error.localizedDescription)"
+                            self.webListener = nil
+                        case .cancelled: self.webConnectionState = "Disabled"
+                        default: break
+                        }
+                    } else {
+                        guard self.listener === server else { return }
+                        switch state {
+                        case .ready: self.connectionState = "Listening on this Mac"
+                        case .failed(let error):
+                            self.connectionState = "Failed: \(error.localizedDescription)"
+                            self.listener = nil
+                        case .cancelled: self.connectionState = "Disabled"
+                        default: break
+                        }
+                    }
+                }
+            }
+            if web { webListener = server } else { listener = server }
+            server.start(queue: .main)
+        } catch {
+            let message = "Failed: \(error.localizedDescription)"
+            if web { webConnectionState = message } else { connectionState = message }
+        }
+    }
+
+    private func accept(_ connection: NWConnection, web: Bool) {
         connection.start(queue: .main)
         // Never assume HTTP headers arrive in a single TCP read. An earlier
         // implementation rejected a valid request when Network.framework
         // delivered the request line and authorization header separately.
-        receiveRequest(on: connection, accumulated: Data())
+        receiveRequest(on: connection, accumulated: Data(), web: web)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { connection.cancel() }
     }
 
-    private func receiveRequest(on connection: NWConnection, accumulated: Data) {
+    private func receiveRequest(on connection: NWConnection, accumulated: Data, web: Bool) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, error in
             Task { @MainActor [weak self] in
                 guard let self, error == nil else {
@@ -653,24 +679,42 @@ final class LocalShowControlServer: ObservableObject {
                         self.send(["error": "Bad request"], code: 400, on: connection)
                         return
                     }
-                    self.respond(to: request, connection: connection)
+                    self.respond(to: request, connection: connection, web: web)
                 } else {
-                    self.receiveRequest(on: connection, accumulated: received)
+                    self.receiveRequest(on: connection, accumulated: received, web: web)
                 }
             }
         }
     }
 
-    private func respond(to request: String, connection: NWConnection) {
+    private func respond(to request: String, connection: NWConnection, web: Bool) {
         let lines = request.components(separatedBy: "\r\n")
         let parts = (lines.first ?? "").split(separator: " ")
+        guard parts.count >= 2 else { send(["error": "Bad request"], code: 400, on: connection); return }
+        let method = String(parts[0]), path = String(parts[1])
+        if web && method == "GET" && path == "/" {
+            sendWebPage(on: connection)
+            return
+        }
+        // Browser control must stay same-origin. Custom Authorization headers
+        // cannot be sent by cross-origin forms, and we intentionally expose no
+        // CORS permission for other websites to drive show commands.
+        if web, lines.contains(where: { $0.lowercased().hasPrefix("origin:") }) {
+            let originLine = lines.first { $0.lowercased().hasPrefix("origin:") }!
+            let origin = String(originLine.dropFirst("origin:".count)).trimmingCharacters(in: .whitespaces)
+            let hostLine = lines.first { $0.lowercased().hasPrefix("host:") } ?? ""
+            let host = String(hostLine.dropFirst(min(hostLine.count, "host:".count)))
+                .trimmingCharacters(in: .whitespaces)
+            guard origin == "http://\(host)" else {
+                send(["error": "Cross-origin requests are blocked"], code: 403, on: connection)
+                return
+            }
+        }
         let authorized = lines.contains { line in
             line.lowercased().hasPrefix("authorization: bearer ") &&
             String(line.dropFirst("authorization: bearer ".count)) == token
         }
         guard authorized else { send(["error": "Unauthorized"], code: 401, on: connection); return }
-        guard parts.count >= 2 else { send(["error": "Bad request"], code: 400, on: connection); return }
-        let method = String(parts[0]), path = String(parts[1])
         if method == "GET" && path == "/v1/meter" {
             // Poll only on explicit meter requests. The Stream Deck display is
             // deliberately slower than the in-app meter and does not run a
@@ -757,6 +801,13 @@ final class LocalShowControlServer: ObservableObject {
         send(["error": "Not found"], code: 404, on: connection)
     }
 
+    private func sendWebPage(on connection: NWConnection) {
+        let body = Data(WebControlPage.html.utf8)
+        let header = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(header.utf8) + body,
+                        completion: .contentProcessed { _ in connection.cancel() })
+    }
+
     private func send(_ result: [String: Any], code: Int = 200, on connection: NWConnection) {
         let body = (try? JSONSerialization.data(withJSONObject: result)) ?? Data("{}".utf8)
         let reason = code == 200 ? "OK" : "Error"
@@ -769,6 +820,7 @@ final class LocalShowControlServer: ObservableObject {
 private struct LocalControlSettingsView: View {
     @ObservedObject var control: LocalShowControlServer
     @AppStorage(LocalShowControlServer.enabledKey) private var enabled = false
+    @AppStorage(LocalShowControlServer.webEnabledKey) private var webEnabled = false
     @State private var installerError: String?
 
     private var streamDeckInstaller: URL? {
@@ -785,6 +837,16 @@ private struct LocalControlSettingsView: View {
                     .foregroundColor(control.connectionState == "Listening on this Mac" ? Color.green : Color.secondary)
             }
             Text("Local-only: 127.0.0.1:\(LocalShowControlServer.port). Every request requires the access token. No LAN access is enabled.")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Toggle("Enable Web Control on local network", isOn: $webEnabled)
+                .onChange(of: webEnabled) { _, _ in control.refresh() }
+            HStack {
+                Text("Web Control:")
+                Text(control.webConnectionState)
+                    .foregroundColor(control.webConnectionState == "Listening on local network" ? .green : .secondary)
+            }
+            Text("Open http://<Mac-IP>:\(LocalShowControlServer.webPort) on another device connected to the same trusted network. Enter the access token below to control your show. The web connection is unencrypted; never forward this port to the internet.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button {
@@ -811,7 +873,7 @@ private struct LocalControlSettingsView: View {
                     NSPasteboard.general.setString(control.token, forType: .string)
                 }
             }
-            Text("Treat this token like a password. A future web controller will use separately authorized connections.")
+            Text("Treat this token like a password. Web Control and Stream Deck currently share this token; disable Web Control when not using it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(18)
@@ -841,7 +903,7 @@ private struct AppSettingsView: View {
                 .tabItem { Label("Control", systemImage: "rectangle.connected.to.line.below") }
         }
         .padding(12)
-        .frame(width: 510, height: 385)
+        .frame(width: 545, height: 495)
     }
 }
 

@@ -7,6 +7,7 @@
 
 /* Begin PBXBuildFile section */
 		93CE18D013B07081F309409D /* OpenPresentationApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FCABC7D306895CD87D3E073 /* OpenPresentationApp.swift */; };
+		7E901AA0B47140B481EA20D1 /* WebControlPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E901AA0B47140B481EA20D2 /* WebControlPage.swift */; };
 		4F8984B76E403F8285B55344 /* PresentationSlide.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01EA878563079358D13A633 /* PresentationSlide.swift */; };
 		2854B9523D8A221DCBA6E3C0 /* ShowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4427A6113A0A39779BFBF6 /* ShowController.swift */; };
 		F4B698E7C9D67A08B85E7F91 /* OperatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CD990C808F8540EC57C422 /* OperatorView.swift */; };
@@ -34,6 +35,7 @@
 
 /* Begin PBXFileReference section */
 		8FCABC7D306895CD87D3E073 /* OpenPresentationApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenPresentationApp.swift; sourceTree = "<group>"; };
+		7E901AA0B47140B481EA20D2 /* WebControlPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebControlPage.swift; sourceTree = "<group>"; };
 		A01EA878563079358D13A633 /* PresentationSlide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationSlide.swift; sourceTree = "<group>"; };
 		AB4427A6113A0A39779BFBF6 /* ShowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowController.swift; sourceTree = "<group>"; };
 		E7CD990C808F8540EC57C422 /* OperatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperatorView.swift; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 			isa = PBXGroup;
 			children = (
 				8FCABC7D306895CD87D3E073 /* OpenPresentationApp.swift */,
+				7E901AA0B47140B481EA20D2 /* WebControlPage.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -206,6 +209,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				93CE18D013B07081F309409D /* OpenPresentationApp.swift in Sources */,
+				7E901AA0B47140B481EA20D1 /* WebControlPage.swift in Sources */,
 				4F8984B76E403F8285B55344 /* PresentationSlide.swift in Sources */,
 				2854B9523D8A221DCBA6E3C0 /* ShowController.swift in Sources */,
                 0A0255000000000000000001 /* VideoTakePlanner.swift in Sources */,
@@ -265,6 +269,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenPresentation;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Allow trusted devices on your local network to connect to OpenPresentation Web Control when enabled in Settings.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -282,6 +287,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenPresentation;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Allow trusted devices on your local network to connect to OpenPresentation Web Control when enabled in Settings.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
